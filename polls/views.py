@@ -1,21 +1,42 @@
-from django.shortcuts import render, get_object_or_404
+from django.shortcuts import render, redirect, get_object_or_404
+from django.db.models import F
+from django.urls import reverse
+from django.http import HttpResponse, HttpResponseRedirect
+from django.views import generic
+
 from .models import Question, Choice
 
 # Create your views here.
-def index(request):
-    latest_question_list = Question.objects.order_by("pub_date")[:5]
+class IndexView(generic.ListView):
+    template_name = "polls/index.html"
+    context_object_name = "latest_question_list"
 
-    context = dict(latest_question_list=latest_question_list)
-    
-    return render(request, 'polls/index.html',context)
+    def get_queryset(self):
+        return Question.objects.order_by("pub_date")[:5]
 
-def detail(request, question_id: int):
-    question = get_object_or_404(Question, id=question_id)
-    return render(request, 'polls/detail.html', dict(question=question))
+class DetailView(generic.DetailView):
+    model = Question
+    template_name = "polls/detail.html"
 
-def results(request, question_id: int):
-    response = f"Youre are looking at results of question {question_id}"
-    return HttpResponse(response)
+class ResultsView(DetailView):
+    template_name = "polls/results.html"
+
 
 def vote(request, question_id: int):
-    return HttpResponse(f"You're voting on question {question_id}")
+    question = get_object_or_404(Question, id=question_id)
+    try:
+        selected_choice = question.choice_set.get(id=request.POST.get('choice'))
+    except (KeyError, Choice.DoesNotExist):
+        return render(
+                request,
+                'polls/detail.html',
+                dict(
+                    question=question,
+                    error_message="You didn't select a choice."
+                    )
+                )
+    else:
+        selected_choice.votes=F('votes')+1
+        selected_choice.save()
+        
+        return HttpResponseRedirect(reverse("polls:results", args=(question.id,)))
